@@ -87,20 +87,18 @@ i32 fsOpen(str fname) {
 // read (may be less than 'numb' if we hit EOF).  On failure, abort
 // ============================================================================
 i32 fsRead(i32 fd, i32 numb, void* buf) {
-  if (buf == NULL)      FATAL(ENULLPTR);
-  if (numb < 0)         FATAL(ENEGNUMB);
-  if (numb == 0)        return 0;
+  if (buf == NULL) FATAL(ENULLPTR);
+  if (numb < 0) FATAL(ENEGNUMB);
+  if (numb == 0) return 0;
 
-  i32 inum = bfsFdToInum(fd);          // convert fd -> inode number
-  i32 size = bfsGetSize(inum);         // current file size in bytes
-  i32 curs = bfsTell(fd);              // current cursor position
+  i32 inum = bfsFdToInum(fd);
+  i32 size = bfsGetSize(inum);
+  i32 curs = bfsTell(fd);
 
-  if (curs < 0)         FATAL(EBADCURS);
+  if (curs < 0) FATAL(EBADCURS);
 
-  // If cursor is already at/after EOF, there is nothing to read
-  if (curs >= size)     return 0;
+  if (curs >= size) return 0;
 
-  // We cannot read past EOF
   i32 remaining = size - curs;
   if (numb < remaining) remaining = numb;
 
@@ -108,23 +106,19 @@ i32 fsRead(i32 fd, i32 numb, void* buf) {
   i8  block[BYTESPERBLOCK];
 
   while (remaining > 0) {
-    i32 fbn   = curs / BYTESPERBLOCK;          // file block number
-    i32 boff  = curs % BYTESPERBLOCK;          // offset within that block
-    i32 chunk = BYTESPERBLOCK - boff;          // bytes available in this block
-    if (chunk > remaining) chunk = remaining;  // but not more than we still need
+    i32 fbn = curs / BYTESPERBLOCK;
+    i32 boff = curs % BYTESPERBLOCK;
+    i32 chunk = BYTESPERBLOCK - boff;
+    if (chunk > remaining) chunk = remaining;
 
-    // Read the full 512-byte file block into a temp buffer
     bfsRead(inum, fbn, block);
 
-    // Copy just the piece we care about into caller's buffer
     memcpy((i8*)buf + totalRead, block + boff, chunk);
 
-    curs       += chunk;
-    totalRead  += chunk;
-    remaining  -= chunk;
+    curs += chunk;
+    totalRead += chunk;
+    remaining -= chunk;
   }
-
-  // Update cursor after the read
   bfsSetCursor(inum, curs);
 
   return totalRead;
@@ -195,24 +189,21 @@ i32 fsSize(i32 fd) {
 // destination file.  On success, return 0.  On failure, abort
 // ============================================================================
 i32 fsWrite(i32 fd, i32 numb, void* buf) {
-  if (buf == NULL)      FATAL(ENULLPTR);
-  if (numb < 0)         FATAL(ENEGNUMB);
-  if (numb == 0)        return 0;
+  if (buf == NULL) FATAL(ENULLPTR);
+  if (numb < 0) FATAL(ENEGNUMB);
+  if (numb == 0) return 0;
 
-  i32 inum = bfsFdToInum(fd);          // fd -> inode number
-  i32 size = bfsGetSize(inum);         // current file size
-  i32 curs = bfsTell(fd);              // current cursor
-  if (curs < 0)         FATAL(EBADCURS);
+  i32 inum = bfsFdToInum(fd);
+  i32 size = bfsGetSize(inum);
+  i32 curs = bfsTell(fd);
+  if (curs < 0) FATAL(EBADCURS);
 
-  // Where will the write end?
   i32 endPos = curs + numb;
 
-  // If this write extends the file beyond its current size,
-  // allocate enough blocks and update the size.
   if (endPos > size) {
-    i32 lastFbn = (endPos - 1) / BYTESPERBLOCK;   // last FBN we must touch
-    bfsExtend(inum, lastFbn);                     // allocate blocks as needed
-    bfsSetSize(inum, endPos);                     // update file size
+    i32 lastFbn = (endPos - 1) / BYTESPERBLOCK;
+    bfsExtend(inum, lastFbn);
+    bfsSetSize(inum, endPos);
     size = endPos;
   }
 
@@ -221,34 +212,25 @@ i32 fsWrite(i32 fd, i32 numb, void* buf) {
   i8  block[BYTESPERBLOCK];
 
   while (remaining > 0) {
-    i32 fbn   = curs / BYTESPERBLOCK;            // file block number
-    i32 boff  = curs % BYTESPERBLOCK;            // offset within that block
-    i32 chunk = BYTESPERBLOCK - boff;            // space left in this block
+    i32 fbn = curs / BYTESPERBLOCK;
+    i32 boff = curs % BYTESPERBLOCK;
+    i32 chunk = BYTESPERBLOCK - boff;
     if (chunk > remaining) chunk = remaining;
 
-    // For partial-block writes, we must preserve the untouched bytes,
-    // so read the existing block first. For full-block writes, this
-    // read is unnecessary but harmless.
     bfsRead(inum, fbn, block);
 
-    // Copy user data into the correct place in the block
     memcpy(block + boff, (i8*)buf + written, chunk);
 
-    // Find the DBN for this FBN and write the whole block back
     i32 dbn = bfsFbnToDbn(inum, fbn);
     if (dbn == ENODBN) {
-      // Shouldn't normally happen if bfsExtend did its job,
-      // but be defensive and allocate if needed.
       dbn = bfsAllocBlock(inum, fbn);
     }
     bioWrite(dbn, block);
 
-    curs      += chunk;
-    written   += chunk;
+    curs += chunk;
+    written += chunk;
     remaining -= chunk;
   }
-
-  // Update cursor to point just past the last byte written
   bfsSetCursor(inum, curs);
 
   return 0;
